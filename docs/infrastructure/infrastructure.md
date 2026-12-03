@@ -59,6 +59,37 @@ Notes:
 - A full load searches closed cases since March 2026 and can take a long time. If it stops, run it again with `-Modo retomar -RunId <id from the log>`.
 - TST is labor justice and is outside the project's civil law scope.
 - If PowerShell blocks the script, run it with `powershell -ExecutionPolicy Bypass -File .\scripts\datalaw-local.ps1`.
+- The same script also runs on Linux with PowerShell 7 (`pwsh ./scripts/datalaw-local.ps1`); it then calls `./mvnw` instead of `mvnw.cmd`.
+
+### Guided script (Linux)
+
+`scripts/datalaw-local.sh` is the Bash equivalent, tested target Linux Mint and Ubuntu. Without parameters it opens a menu:
+
+```bash
+bash scripts/datalaw-local.sh
+```
+
+| Option | Action | What it does |
+|---|---|---|
+| 1 | `instalar` | Installs Docker, Docker Compose, JDK 21 and uv with `apt` (asks for `sudo`); log out and back in afterwards to use Docker without `sudo` |
+| 2 | `preparar` | Starts PostgreSQL, installs backend dependencies and applies migrations |
+| 3 | `restaurar [file]` | Loads a database backup made with `pg_dump -Fc` (default `datalaw.dump` at the repository root) |
+| 4 | `status` | Shows processes, curated theses, collected e-SAJ rulings and analysed rulings per topic |
+| 5 | `ingerir [tjsp\|stj\|tst] [incremental\|completa\|retomar] [RUN_ID]` | Downloads more DataJud (CNJ) processes, then rebuilds Gold; uses `DATAJUD_API_KEY` from the session or `backend/.env`, or asks for it without echoing |
+| 6 | `brutos` | Reprocesses the raw files already in `backend/data/raw`, without calling the API, then rebuilds Gold |
+| 7 | `gold` | Rebuilds every Gold table |
+| 8 | `coletar "Topic" [pages]` | Collects public TJSP first-instance rulings from e-SAJ for a topic, then analyses them |
+| 9 | `analisar` | Re-runs the structured analysis of the collected rulings |
+| 10 | `app [port]` | Starts the web application (default port 8080) |
+
+Moving the demo data to another machine:
+
+```bash
+docker exec datalaw_db pg_dump -U datalaw -d datalaw_db -Fc -f /tmp/datalaw.dump
+docker cp datalaw_db:/tmp/datalaw.dump ./datalaw.dump
+```
+
+Copy the repository folder (with `datalaw.dump`, which Git ignores) to the other machine and run `bash scripts/datalaw-local.sh restaurar`. Shell scripts and `frontend/mvnw` keep LF line endings through `.gitattributes`; the Linux script makes `mvnw` executable before using it.
 
 ### Manual steps
 

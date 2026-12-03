@@ -51,3 +51,6 @@ application.properties
 **/override.tf.json
 **/*_override.tf
 **/*_override.tf.json
+
+# Local database backups (pg_dump), used to move the demo data between machines
+*.dump

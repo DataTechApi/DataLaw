@@ -100,6 +100,64 @@
                         </div>
                     </section>
                     <div class="indicator-meta"><div>Amostra<strong th:text="${indicadores.adesao.decisoesComResultado + ' decisões'}"></strong></div><div>Cobertura<strong th:text="${indicadores.adesao.cobertura != null ? #numbers.formatDecimal(indicadores.adesao.cobertura, 1, 1, 'COMMA') + '%' : '—'}"></strong></div><div>Encerrados<strong th:text="${indicadores.adesao.possuiTeseCurada() ? indicadores.adesao.processosEncerrados : '—'}"></strong></div></div>
+                    <section class="ruling-analysis" th:if="${analise != null}" aria-labelledby="ruling-heading">
+                        <div class="ruling-head">
+                            <h3 id="ruling-heading">Análise das decisões do tema</h3>
+                            <p class="indicator-caption">Extraída do texto de cada sentença de 1º grau do TJSP (e-SAJ): a tese de cada parte, o entendimento do juiz, o resultado e os fundamentos citados.</p>
+                        </div>
+                        <p class="indicator-empty" th:if="${analise.vazio()}">Ainda não há sentenças coletadas do e-SAJ para este tema.</p>
+                        <th:block th:unless="${analise.vazio()}">
+                            <div class="ruling-summary">
+                                <div><span>Sentenças analisadas</span><strong th:text="${analise.total}"></strong></div>
+                                <div class="side-active"><span>Favoráveis ao autor</span><strong th:text="${analise.poloAtivoPct != null ? #numbers.formatDecimal(analise.poloAtivoPct, 1, 1, 'COMMA') + '%' : '—'}"></strong><small th:text="${analise.favoraveisPoloAtivo + ' procedentes'}"></small></div>
+                                <div class="side-passive"><span>Favoráveis ao réu</span><strong th:text="${analise.poloPassivoPct != null ? #numbers.formatDecimal(analise.poloPassivoPct, 1, 1, 'COMMA') + '%' : '—'}"></strong><small th:text="${analise.favoraveisPoloPassivo + ' improcedentes'}"></small></div>
+                                <div><span>Parciais</span><strong th:text="${analise.parciais}"></strong><small th:text="${analise.semJulgamentoDaTese + ' sem julgamento da tese'}"></small></div>
+                            </div>
+                            <div class="ruling-columns">
+                                <div class="ruling-column side-active">
+                                    <h4>Qual tese vence a favor do autor</h4>
+                                    <p class="indicator-empty" th:if="${#lists.isEmpty(analise.tesesQueFavorecemPoloAtivo)}">Nenhuma sentença favorável ao autor na amostra.</p>
+                                    <ul><li th:each="t : ${analise.tesesQueFavorecemPoloAtivo}"><q th:text="${t.tese}"></q><small th:text="${t.numeroProcesso}"></small></li></ul>
+                                </div>
+                                <div class="ruling-column side-passive">
+                                    <h4>Qual tese compõe os casos em que o réu ganha</h4>
+                                    <p class="indicator-empty" th:if="${#lists.isEmpty(analise.tesesQueFavorecemPoloPassivo)}">Nenhuma sentença favorável ao réu na amostra.</p>
+                                    <ul><li th:each="t : ${analise.tesesQueFavorecemPoloPassivo}"><q th:text="${t.tese}"></q><small th:text="${t.numeroProcesso}"></small></li></ul>
+                                </div>
+                            </div>
+                            <h4>Fundamentos citados nas sentenças</h4>
+                            <table class="grounds-table" th:unless="${#lists.isEmpty(analise.fundamentos)}">
+                                <thead><tr><th>Categoria</th><th>Fundamento</th><th>Sentenças</th><th>Autor venceu</th><th>Réu venceu</th></tr></thead>
+                                <tbody><tr th:each="f : ${analise.fundamentos}"><td th:text="${f.categoriaRotulo()}"></td><td th:text="${f.identificador}"></td><td th:text="${f.citacoes}"></td><td th:text="${f.comPoloAtivoVencedor}"></td><td th:text="${f.comPoloPassivoVencedor}"></td></tr></tbody>
+                            </table>
+                            <h4>Decisões analisadas</h4>
+                            <details class="ruling-card" th:each="d, it : ${analise.decisoes}" th:open="${it.index == 0}">
+                                <summary>
+                                    <span class="ruling-number" th:text="${d.numeroProcesso}"></span>
+                                    <span th:class="${'ruling-result result-' + d.favorecido}" th:text="${d.resultadoRotulo() + ' · ' + d.favorecidoRotulo()}"></span>
+                                    <small th:text="${(d.vara != null ? d.vara : '') + (d.comarca != null ? ' · ' + d.comarca : '') + (d.data != null ? ' · ' + #temporals.format(d.data, 'dd/MM/yyyy') : '')}"></small>
+                                </summary>
+                                <dl>
+                                    <dt>1. Teses utilizadas</dt>
+                                    <dd><b th:text="${(d.poloAtivo != null ? d.poloAtivo : 'Autor') + ':'}"></b> <span th:text="${d.tesePoloAtivo != null ? d.tesePoloAtivo : 'Não identificada no texto.'}"></span></dd>
+                                    <dd><b th:text="${(d.poloPassivo != null ? d.poloPassivo : 'Réu') + ':'}"></b> <span th:text="${d.tesePoloPassivo != null ? d.tesePoloPassivo : 'Não identificada no texto (relatório dispensado ou revelia).'}"></span></dd>
+                                    <dd><b>Julgador:</b> <span th:text="${d.teseJulgador != null ? d.teseJulgador : 'Não identificada no texto.'}"></span></dd>
+                                    <dt>2. Entendimento adotado</dt>
+                                    <dd th:text="${d.entendimento != null ? d.entendimento : 'Não identificado no texto.'}"></dd>
+                                    <dt>3. Resultado</dt>
+                                    <dd><b th:text="${d.resultadoRotulo() + ' — ' + d.favorecidoRotulo() + '.'}"></b> <span th:if="${d.dispositivo != null}" th:text="${d.dispositivo}"></span></dd>
+                                    <dt>4. Fundamentos</dt>
+                                    <dd th:if="${#lists.isEmpty(d.fundamentos)}">Nenhum fundamento identificado.</dd>
+                                    <dd th:each="cat : ${ {'precedente','jurisprudencia','doutrina','legislacao'} }" th:with="itens=${d.fundamentosDa(cat)}" th:unless="${#lists.isEmpty(itens)}">
+                                        <b th:text="${cat == 'precedente' ? 'Precedentes:' : (cat == 'jurisprudencia' ? 'Jurisprudência:' : (cat == 'doutrina' ? 'Doutrina:' : 'Legislação:'))}"></b>
+                                        <span class="ground-chip" th:each="f : ${itens}" th:text="${f.identificador}" th:title="${f.trecho}"></span>
+                                    </dd>
+                                </dl>
+                                <a class="text-action" th:href="${d.linkEsaj()}" target="_blank" rel="noopener">Abrir a sentença no e-SAJ</a>
+                            </details>
+                            <p class="indicator-caption">Extração automática por regras sobre o texto público da sentença (método regras-v1). Passe o mouse sobre um fundamento para ver o trecho de origem. Nomes de pessoas físicas são ocultados. Validação jurídica de uma amostra ainda pendente.</p>
+                        </th:block>
+                    </section>
                     <div class="detail-tabs" role="tablist" aria-label="Explorar os indicadores">
                         <button class="tab" id="detail-tab-bodies" role="tab" aria-selected="true" aria-controls="detail-bodies" data-detail-tab="bodies" type="button">Órgãos</button>
                         <button class="tab" id="detail-tab-theses" role="tab" aria-selected="false" aria-controls="detail-theses" data-detail-tab="theses" type="button" tabindex="-1">Teses</button>
@@ -109,7 +167,14 @@
                     <div id="detail-bodies" role="tabpanel" aria-labelledby="detail-tab-bodies" data-detail-panel="bodies">
 <div class="indicator-card" id="card-orgaos">
                 <h3>Adesão à Tese Principal por Órgão Julgador</h3>
-                <div th:if="${#lists.isEmpty(indicadores.adesaoPorOrgao)}" class="indicator-empty">Sem decisões com resultado para comparar os órgãos julgadores.</div>
+                <div th:if="${#lists.isEmpty(indicadores.adesaoPorOrgao) and (analise == null or #lists.isEmpty(analise.porVara))}" class="indicator-empty">Sem decisões com resultado para comparar os órgãos julgadores.</div>
+                <div th:if="${#lists.isEmpty(indicadores.adesaoPorOrgao) and analise != null and !#lists.isEmpty(analise.porVara)}">
+                    <p class="indicator-caption">Sem tese com direção cadastrada para este tema. Abaixo, o resultado das sentenças analisadas (e-SAJ) em cada vara: a parcela favorável ao autor, com procedência parcial valendo metade.</p>
+                    <table class="grounds-table">
+                        <thead><tr><th>Vara</th><th>Sentenças</th><th>Autor venceu</th><th>Réu venceu</th><th>Parciais</th><th>Favorável ao autor</th></tr></thead>
+                        <tbody><tr th:each="v : ${analise.porVara}"><td th:text="${v.vara + (v.comarca != null ? ' · ' + v.comarca : '')}"></td><td th:text="${v.decisoes}"></td><td th:text="${v.poloAtivo}"></td><td th:text="${v.poloPassivo}"></td><td th:text="${v.parciais}"></td><td th:text="${v.poloAtivoPct != null ? #numbers.formatDecimal(v.poloAtivoPct, 1, 1, 'COMMA') + '%' : '—'}"></td></tr></tbody>
+                    </table>
+                </div>
                 <div class="comparison-row" th:each="orgao : ${indicadores.adesaoPorOrgao}">
                     <span class="name" th:title="${orgao.nome}">
                         <span th:text="${orgao.nome}">1ª Vara Cível</span>
@@ -122,7 +187,14 @@
                     <div id="detail-theses" role="tabpanel" aria-labelledby="detail-tab-theses" data-detail-panel="theses" hidden>
 <div class="indicator-card" id="card-teses">
                 <h3>Teses Consideradas</h3>
-                <div th:if="${#lists.isEmpty(indicadores.adesaoPorTese)}" class="indicator-empty">Nenhuma tese com direção registrada para este tema.</div>
+                <div th:if="${#lists.isEmpty(indicadores.adesaoPorTese) and (analise == null or #lists.isEmpty(analise.precedentes()))}" class="indicator-empty">Nenhuma tese com direção registrada para este tema.</div>
+                <div th:if="${#lists.isEmpty(indicadores.adesaoPorTese) and analise != null and !#lists.isEmpty(analise.precedentes())}">
+                    <p class="indicator-caption">Sem tese com direção cadastrada. Abaixo, os precedentes que as próprias sentenças citam e o lado que venceu nas sentenças que os citam.</p>
+                    <table class="grounds-table">
+                        <thead><tr><th>Precedente</th><th>Sentenças</th><th>Autor venceu</th><th>Réu venceu</th></tr></thead>
+                        <tbody><tr th:each="f : ${analise.precedentes()}"><td th:text="${f.identificador}"></td><td th:text="${f.citacoes}"></td><td th:text="${f.comPoloAtivoVencedor}"></td><td th:text="${f.comPoloPassivoVencedor}"></td></tr></tbody>
+                    </table>
+                </div>
                 <div class="comparison-row" th:each="tese : ${indicadores.adesaoPorTese}">
                     <span class="name" th:title="${tese.nome}">
                         <span th:text="${tese.nome}">Tema 1234</span>
@@ -158,7 +230,14 @@
 
                     <section id="evidencias" role="tabpanel" aria-labelledby="detail-tab-evidence" data-detail-panel="evidence" hidden>
                         <h3>Evidências do Índice</h3>
-                        <p class="indicator-empty" th:if="${indicadores.evidencias == null}">Nenhuma tese com direção registrada para este tema, portanto não há decisões avaliadas.</p>
+                        <p class="indicator-empty" th:if="${indicadores.evidencias == null and (analise == null or analise.vazio())}">Nenhuma tese com direção registrada para este tema, portanto não há decisões avaliadas.</p>
+                        <div th:if="${indicadores.evidencias == null and analise != null and !analise.vazio()}">
+                            <p class="indicator-caption">Sem tese com direção cadastrada. Abaixo, as sentenças analisadas do tema; o detalhe de cada uma está em "Análise das decisões do tema".</p>
+                            <table class="grounds-table">
+                                <thead><tr><th>Processo</th><th>Resultado</th><th>Vara</th><th>Data</th></tr></thead>
+                                <tbody><tr th:each="d : ${analise.decisoes}"><td><a th:href="${d.linkEsaj()}" target="_blank" rel="noopener" th:text="${d.numeroProcesso}"></a></td><td th:text="${d.resultadoRotulo() + ' · ' + d.favorecidoRotulo()}"></td><td th:text="${d.vara}"></td><td th:text="${d.data != null ? #temporals.format(d.data, 'dd/MM/yyyy') : '—'}"></td></tr></tbody>
+                            </table>
+                        </div>
                         <div th:if="${indicadores.evidencias != null}" th:with="ev=${indicadores.evidencias}">
                             <p class="indicator-caption">Tese: <strong th:text="${ev.tese}"></strong><span th:text="${(ev.tribunalTese != null ? ' (' + ev.tribunalTese + ') ' : '') + '· favorece o ' + (ev.direcao == 'autor' ? 'autor' : 'réu')}"></span></p>
                             <div class="evidence-summary"><span><strong th:text="${ev.total}"></strong> decisões com resultado</span><span><strong th:text="${ev.aderentes}"></strong> aderentes</span><span><strong th:text="${ev.parciais}"></strong> parciais</span><span><strong th:text="${ev.naoAderentes}"></strong> não aderentes</span><span th:if="${ev.conferemComIndice}" class="evidence-check-ok">Totais conferem com o índice</span><span th:if="${!ev.conferemComIndice}" class="evidence-check-fail">Totais divergem do índice: atualize os dados antes de interpretar o resultado.</span></div>

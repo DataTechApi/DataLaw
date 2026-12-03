@@ -33,6 +33,19 @@ $Frontend = Join-Path $Raiz "frontend"
 $Container = "datalaw_db"
 $BancoLocal = "postgresql+psycopg://datalaw:datalaw@localhost:5432/datalaw_db"
 $JdbcLocal = "jdbc:postgresql://localhost:5432/datalaw_db"
+# Windows PowerShell 5.1 has no $IsWindows; there it is always Windows.
+$NoWindows = ($PSVersionTable.PSEdition -eq "Desktop") -or $IsWindows
+
+function Executar-Maven {
+    if ($NoWindows) { & .\mvnw.cmd @args } else { & sh ./mvnw @args }
+}
+
+function Porta-EmUso([int]$PortaTeste) {
+    $cliente = New-Object System.Net.Sockets.TcpClient
+    try { $cliente.Connect("127.0.0.1", $PortaTeste); return $true }
+    catch { return $false }
+    finally { $cliente.Dispose() }
+}
 
 function Escrever-Titulo([string]$Texto) {
     Write-Host ""
@@ -221,16 +234,15 @@ function Recalcular-Gold {
 function Subir-App([int]$PortaApp) {
     Escrever-Titulo "6. Subir a aplicação"
     Subir-Banco
-    $ocupada = Get-NetTCPConnection -LocalPort $PortaApp -State Listen -ErrorAction SilentlyContinue
-    if ($ocupada) {
-        throw "A porta $PortaApp já está em uso (processo $($ocupada[0].OwningProcess)). Feche a outra instância ou use -Porta 8081."
+    if (Porta-EmUso $PortaApp) {
+        throw "A porta $PortaApp já está em uso. Feche a outra instância ou use -Porta 8081."
     }
     Write-Host "  Quando aparecer 'Started DatalawApplication', abra http://localhost:$PortaApp"
     Write-Host "  e pesquise um tema (por exemplo: Penhora). Para parar, use Ctrl+C."
     $argumentos = "--server.port=$PortaApp --spring.datasource.url=$JdbcLocal --spring.datasource.username=datalaw --spring.datasource.password=datalaw"
     Push-Location $Frontend
     try {
-        & .\mvnw.cmd spring-boot:run "-Dspring-boot.run.arguments=$argumentos"
+        Executar-Maven spring-boot:run "-Dspring-boot.run.arguments=$argumentos"
     } finally {
         Pop-Location
     }
@@ -249,7 +261,7 @@ function Rodar-Testes {
     }
     Push-Location $Frontend
     try {
-        Executar "Frontend: testes" { .\mvnw.cmd -q test }
+        Executar "Frontend: testes" { Executar-Maven -q test }
     } finally {
         Pop-Location
     }

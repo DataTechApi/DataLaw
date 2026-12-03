@@ -1,7 +1,9 @@
 package com.datatech.datalaw.controller;
 
 import com.datatech.datalaw.entity.dto.IndicadoresTema;
+import com.datatech.datalaw.service.AnaliseDecisoesService;
 import com.datatech.datalaw.service.ProcessoService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -15,6 +17,8 @@ import java.util.Map;
 public class ProcessoController {
 
     private final ProcessoService processoService;
+    @Autowired(required = false)
+    private AnaliseDecisoesService analiseDecisoesService;
 
     public ProcessoController(ProcessoService processoService) {
         this.processoService = processoService;
@@ -47,6 +51,9 @@ public class ProcessoController {
         model.addAttribute("temaSelecionado", tema);
         if (!tema.isBlank()) {
             model.addAttribute("indicadores", processoService.obterIndicadoresTema(tema, teseId));
+            if (analiseDecisoesService != null) {
+                model.addAttribute("analise", analiseDecisoesService.obter(tema));
+            }
         }
         return "orgaos-julgadores";
     }
