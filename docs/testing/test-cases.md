@@ -163,7 +163,7 @@ Every test case is identified as `TC-<AREA>-<NUMBER>`.
 4. **Run lint and formatting:** `uv run ruff check src tests` and `uv run ruff format --check src tests`.
 5. **Commit** with the Jira task ID (`SCRUM-xxx :test_tube: test: ...`) and open a Pull Request to `main`.
 6. **CI** (GitHub Actions, clean environment), two jobs in parallel:
-   - `test` (backend): lint → formatting → unit tests → `alembic upgrade head` → integration tests against the PostgreSQL service container;
+   - `test` (backend): lint → formatting → unit tests → `alembic upgrade head` → `alembic check` → backup restore validation → integration tests against the PostgreSQL service container;
    - `test-frontend`: `./mvnw -B verify` (compiles, runs the JUnit tests and validates the packaging).
 7. **Result:**
    - ❌ Failure in either job → deploy is blocked → fix and push again (CI runs again on the same Pull Request).
@@ -580,6 +580,9 @@ Since SCRUM-137 the automated tests are part of the GitHub Actions pipeline (<co
 | `test` | Formatting | `uv run ruff format --check src tests` | Pull Request and push to `main` |
 | `test` | Unit tests | `uv run pytest -m "not integration"` | Pull Request and push to `main` |
 | `test` | Migrations | `uv run alembic upgrade head` | Pull Request and push to `main` |
+| `test` | Alembic metadata | `uv run alembic check` | Pull Request and push to `main` |
+| `test` | Migration backup | `./infra/migrate_with_backup.sh --verify-only` | Pull Request and push to `main` |
+| `test` | Legacy migration recovery | `test_legacy_bronze_repair_integration.py` | Pull Request and push to `main` |
 | `test` | Integration tests | `uv run pytest -m integration` | Pull Request and push to `main` |
 | `test-frontend` | Build and frontend tests | `./mvnw -B verify` | Pull Request and push to `main` (in parallel with `test`) |
 

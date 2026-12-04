@@ -79,6 +79,8 @@ Every pull request must:
 | Format | `uv run ruff format --check src tests` | Yes |
 | Backend unit tests | `uv run pytest -m "not integration"` | Yes |
 | Migrations | `uv run alembic upgrade head` | Yes |
+| Alembic metadata | `uv run alembic check` | Yes |
+| Migration backup validation | `./infra/migrate_with_backup.sh --verify-only` | Yes |
 | Backend integration tests | `uv run pytest -m "integration"` | Yes |
 | Type check | `uv run mypy src` | No, run manually |
 | Frontend build and tests | `./mvnw -B verify` | Yes |

@@ -1,0 +1,17 @@
+[Unit]
+Description=DataLaw incremental ingestion job
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=azureuser
+WorkingDirectory=/home/azureuser/backend
+ExecStart=/home/azureuser/backend/start.sh
+Environment=LOG_LEVEL=INFO
+TimeoutStartSec=30min
+RemainAfterExit=yes
+Restart=no
+
+[Install]
+WantedBy=multi-user.target

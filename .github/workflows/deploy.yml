@@ -74,6 +74,20 @@ jobs:
         env:
           DATABASE_URL: postgresql+psycopg://datalaw:datalaw@localhost:5432/datalaw_db
 
+      - name: Verificar metadata e migrations (Alembic)
+        run: uv run alembic check
+        env:
+          DATABASE_URL: postgresql+psycopg://datalaw:datalaw@localhost:5432/datalaw_db
+
+      - name: Validar sintaxe do preflight de migration
+        run: bash -n infra/migrate_with_backup.sh
+
+      - name: Validar backup e restauração de migration
+        run: ./infra/migrate_with_backup.sh --verify-only
+        env:
+          DATABASE_URL: postgresql+psycopg://datalaw:datalaw@localhost:5432/datalaw_db
+          MIGRATION_BACKUP_DIR: ${{ runner.temp }}/datalaw-migration-backups
+
       - name: Executar testes de integração
         run: uv run pytest -m "integration" --tb=short
         env:
@@ -224,6 +238,9 @@ jobs:
     runs-on: ubuntu-latest
     needs: [test, test-frontend]
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    concurrency:
+      group: datalaw-production-backend
+      cancel-in-progress: false
 
     steps:
       - name: Checkout do código
@@ -245,40 +262,27 @@ jobs:
           host: ${{ secrets.AZURE_VM_HOST }}
           username: ${{ secrets.AZURE_VM_USER }}
           key: ${{ secrets.AZURE_VM_SSH_KEY }}
+          command_timeout: 40m
           script: |
+            set -Eeuo pipefail
             cd /home/azureuser/backend
-            chmod +x start.sh
+            chmod +x start.sh infra/migrate_with_backup.sh
 
             echo "Sincronizando dependências..."
-            uv sync || echo "Aviso: falha no uv sync. Verifique a instalação do uv."
+            uv sync
 
-            echo "Aplicando migrações do banco de dados..."
-            uv run alembic upgrade head
+            echo "Validando backup e aplicando migrações..."
+            ./infra/migrate_with_backup.sh
 
             SERVICE_FILE="/etc/systemd/system/datalaw-backend.service"
+            sudo install -m 0644 infra/datalaw-backend.service "$SERVICE_FILE"
+            sudo systemctl daemon-reload
+            sudo systemctl enable datalaw-backend.service
+            sudo systemctl reset-failed datalaw-backend.service
 
-            if [ ! -f "$SERVICE_FILE" ]; then
-              echo "Criando serviço systemd datalaw-backend.service..."
-              sudo bash -c 'cat <<EOF > /etc/systemd/system/datalaw-backend.service
-            [Unit]
-            Description=DataLaw Python Backend
-            After=network.target
-
-            [Service]
-            User=azureuser
-            WorkingDirectory=/home/azureuser/backend
-            ExecStart=/home/azureuser/backend/start.sh
-            Restart=on-failure
-            Environment="LOG_LEVEL=INFO"
-
-            [Install]
-            WantedBy=multi-user.target
-            EOF'
-              sudo systemctl daemon-reload
-              sudo systemctl enable datalaw-backend.service
-            fi
-
-            echo "Reiniciando aplicação backend..."
+            echo "Executando job incremental do backend..."
             sudo systemctl restart datalaw-backend.service
-            sudo systemctl status datalaw-backend.service --no-pager
+            sudo systemctl is-active --quiet datalaw-backend.service
+            test "$(sudo systemctl show --value --property=Result datalaw-backend.service)" = "success"
+            test "$(sudo systemctl show --value --property=ExecMainStatus datalaw-backend.service)" = "0"
             echo "Deploy Backend concluído com sucesso!"

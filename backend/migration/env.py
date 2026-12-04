@@ -2,10 +2,12 @@ import os
 import sys
 from logging.config import fileConfig
 
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "src")))
+sys.path.insert(
+    0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "src"))
+)
 
 from alembic import context
-from sqlalchemy import create_engine, pool
+from sqlalchemy import create_engine, pool, text
 
 from data_law.infra.database.base import Base
 from data_law.infra.database.model.bronze.bronze_process import (  # noqa: F401
@@ -13,6 +15,11 @@ from data_law.infra.database.model.bronze.bronze_process import (  # noqa: F401
 )
 from data_law.infra.database.model.bronze.ingestion_state import (  # noqa: F401
     BronzeDataJudIngestionState,
+)
+from data_law.infra.database.model.silver.esaj import (  # noqa: F401
+    SilverEsajDecision,
+    SilverEsajDecisionAnalysis,
+    SilverEsajDecisionFoundation,
 )
 from data_law.infra.database.model.silver.movement import (  # noqa: F401
     SilverDataJudMovement,
@@ -74,6 +81,11 @@ def run_migrations_online() -> None:
         )
 
         with context.begin_transaction():
+            connection.execute(text("SET LOCAL lock_timeout = '15s'"))
+            connection.execute(text("SET LOCAL statement_timeout = '30min'"))
+            connection.execute(
+                text("SELECT pg_advisory_xact_lock(hashtext('datalaw:alembic'))")
+            )
             context.run_migrations()
 
 
@@ -81,4 +93,3 @@ if context.is_offline_mode():
     run_migrations_offline()
 else:
     run_migrations_online()
-

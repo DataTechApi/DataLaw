@@ -25,9 +25,11 @@ Public sources (DataJud, BNP) ──► Backend VM ──► PostgreSQL ◄─�
 | `.github/workflows/deploy.yml` | Tests and deploy |
 | `backend/infra/setup_vm.sh` | Installs base packages, Docker and uv on an Ubuntu VM |
 | `backend/start.sh` | Syncs dependencies and runs the backend entry point |
+| `backend/infra/migrate_with_backup.sh` | Validates a local backup and applies Alembic migrations |
+| `docs/infrastructure/migration-runbook.md` | Production migration and recovery process |
 | `docker-compose.yaml` | Local PostgreSQL only |
 
-The systemd units `datalaw.service` and `datalaw-backend.service` are created by the workflow on first deploy.
+The workflow installs the versioned systemd unit `datalaw-backend.service` on each backend deploy.
 
 ## Local environment
 
@@ -128,11 +130,11 @@ The local credentials are for development only.
 | Push to `main`, tests fail | Fails | Blocked | Blocked |
 | Push to another branch | No | No | No |
 
-**`test` job:** starts PostgreSQL 18, then runs lint, format check, unit tests, migrations and integration tests for the backend.
+**`test` job:** starts PostgreSQL 18, then runs lint, format check, unit tests, migrations, Alembic metadata validation, a backup restore validation and integration tests for the backend.
 
 **`build-and-deploy-frontend` job:** runs `./mvnw test`, builds the JAR, renames the previous JAR with a timestamp, copies the new one and restarts `datalaw.service`.
 
-**`deploy-backend` job:** copies `backend/`, runs `uv sync`, runs `alembic upgrade head` on the production database and restarts `datalaw-backend.service`.
+**`deploy-backend` job:** serializes production backend deploys, copies `backend/`, synchronizes dependencies, validates a local PostgreSQL backup by restoring it in an isolated container, applies migrations and executes `datalaw-backend.service` as a one-shot incremental job. See the [Migration Runbook](migration-runbook.md) for the complete process.
 
 The two deploy jobs are independent, so one can succeed while the other fails. Frontend test failures happen only here, after the merge.
 
@@ -195,13 +197,7 @@ sudo systemctl restart datalaw.service
 
 **Roll back the backend:** revert the commit in a pull request and merge it, which deploys the previous code.
 
-**Roll back a migration**
-
-```bash
-uv run alembic downgrade -1
-```
-
-Back up the database first. A downgrade can lose data.
+**Database recovery:** follow the [Migration Runbook](migration-runbook.md). It defines backup validation, restoration and corrective migration procedures.
 
 **Provision a new VM**
 
