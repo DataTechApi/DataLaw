@@ -142,6 +142,7 @@ Every test case is identified as `TC-<AREA>-<NUMBER>`.
 | `TC-API` | DataJud HTTP client |
 | `TC-STO` | Raw file storage |
 | `TC-JUR` | Jurisprudence and precedents (BNP API) |
+| `TC-ANA` | Structured decision analysis (curated load and screen) |
 | `TC-CLI` | Command-line entry point |
 | `TC-SLV` | Silver layer transformations |
 | `TC-SYN` | Bronze → Silver synchronization |
@@ -157,18 +158,102 @@ Every test case is identified as `TC-<AREA>-<NUMBER>`.
 
 <h1 id="arrows_counterclockwise-test-flow">🔄 Test Flow</h1>
 
-1. **Implement** the function and its unit test (Arrange-Act-Assert, with positive, negative and edge-case scenarios, and external dependencies replaced by test doubles).
-2. **Validate the new test:** it passes with the correct code and fails when that code is broken on purpose.
-3. **Run the regression suite locally:** `uv run task test` (and `./mvnw test` when the frontend changes), so nothing that already worked is broken. Fakes that imitate a function must be updated when that function's signature changes.
-4. **Run lint and formatting:** `uv run ruff check src tests` and `uv run ruff format --check src tests`.
-5. **Commit** with the Jira task ID (`SCRUM-xxx :test_tube: test: ...`) and open a Pull Request to `main`.
-6. **CI** (GitHub Actions, clean environment), two jobs in parallel:
-   - `test` (backend): lint → formatting → unit tests → `alembic upgrade head` → `alembic check` → backup restore validation → integration tests against the PostgreSQL service container;
-   - `test-frontend`: `./mvnw -B verify` (compiles, runs the JUnit tests and validates the packaging).
-7. **Result:**
-   - ❌ Failure in either job → deploy is blocked → fix and push again (CI runs again on the same Pull Request).
-   - ✅ Success → merge → CI runs again on `main` and deploys.
-8. **Bug found later:** first write a test that reproduces the bug, then fix the code. The test becomes part of the regression suite.
+<p align="justify">
+This section describes the whole testing process: <b>what</b> is done, <b>who</b> does it, <b>when</b>, <b>where</b> and <b>why</b>. It exists because DataLaw will be maintained by the client's team and because a merge to <code>main</code> deploys to production with no manual step. Since nothing stands between the merge and production, the tests must be written together with the code and must stop an error before the merge. A process that is not written down, or that does not say who does each step and when, is not followed, and the regressions of Sprint 2 and Sprint 3 (see the <a href="#clipboard-execution-report">Execution Report</a>) happened for that reason.
+</p>
+
+## **Roles**
+
+| Role | Who in the project | What this role does in the test process |
+|---|---|---|
+| Product Owner | Cauê Gandini | Owns the backlog item and its Jira task with the client, and writes the task description with the team. Confirms the business rules. **Reviews and approves the Pull Requests**, and approves the functionality at the end (Definition of Done). The Product Owner defines *what* the software must do; he does **not** write or design the tests. |
+| Scrum Master | Jackson Moraes | Makes sure the steps and gates below are followed by the team. Removes blockers. At the sprint review, checks that the Definition of Done items about tests were met. |
+| Developer (author) | Cleber Kirch, Davi Gramacho, Pablo Lima (all three, with no single test owner) | Each developer reads the task description, **designs the test scenarios** (positive, negative and edge cases), writes the function **and its unit test**, runs the local checks, commits and opens the Pull Request. Each one also adds the test cases of the task to this document and the traceability matrix, and fixes whatever the CI or the review reports. At the end of each sprint the developers measure the coverage and update the Coverage Summary and the Execution Report together. |
+| Reviewer | Product Owner (Cauê Gandini) | Applies the review checklist to each Pull Request, including "are success and failure cases tested?", and approves or rejects it. |
+| CI (GitHub Actions) | Automatic, `.github/workflows/deploy.yml` | Runs lint, formatting, unit tests, migrations, integration tests and the frontend build and tests in a clean environment. Blocks the deploy when something fails. |
+| Client team | Receives the project at handover | Takes over every role above. The same steps apply, and the owners of each area are defined in [Code Governance](../governance/code-governance.md#ownership). |
+
+### Who writes the tests, and why it is not the Product Owner
+
+<p align="justify">
+The tests are written by the <b>developers</b>, never by the Product Owner. The Product Owner writes the task description, which says <i>what</i> the software must do. The developer decides <i>how to verify it</i>: which inputs, which expected outputs and which negative and edge cases become test cases, and writes them as code. If the tests were derived and written by the person who wrote the task description, the same person would define the requirement and check it, and nobody would check the requirement itself. Keeping the two apart gives two independent views of the same rule: the description from the business side and the tests from the technical side. A difference between them shows up as a failing test or as a question to the Product Owner before the merge.
+</p>
+
+| Question | Answer |
+|---|---|
+| Who defines what the software must do? | The Product Owner, in the Jira task description |
+| Who decides which scenarios are tested? | The developer of the task |
+| Who writes the test code? | The developer of the task |
+| Who runs the tests? | The developer locally and the CI on every Pull Request |
+| Who checks that the tests exist and cover success and failure? | The reviewer of the Pull Request (the Product Owner), using the checklist; the Product Owner checks coverage of the rule, he does not write the tests |
+| Who approves the result? | The Product Owner, against the task description |
+
+## **Overview**
+
+```text
+Jira task description ─▶ branch ─▶ function + unit test ─▶ validate the test ─▶ local regression + lint
+        (PO + team)       (dev)            (dev)                 (dev)                  (dev)
+                                                                                           │
+   approval by the PO ◀─  merge and deploy ◀─ review ◀─ CI (PR to main) ◀─ commit + Pull Request
+          (PO)           (CI, automatic)       (PO)     (automatic)              (dev)
+                                  a failure in the CI or in the review goes back to the developer
+```
+
+## **Step by step**
+
+| # | Step | When | Who | Where | Why | Evidence |
+|---|---|---|---|---|---|---|
+| 0 | **Task ready:** the Jira task has a description with the context, the expected behavior (inputs and outputs) and what is out of scope, plus the Definition of Ready checklist (business rules defined, data available) | Before the developer starts the task: at backlog refinement or sprint planning | Product Owner with the team | Jira (`SCRUM-n`) | A test cannot be written for a behavior nobody described. The description is where the test scenarios come from. The task description, and not a checklist written at the end, is where the process starts; the result is checked against it at review and approval (steps 7 and 9) | Jira task |
+| 1 | **Create a branch** from `main` for the task | When the developer starts the task | Developer (author) | Git | Unfinished work stays apart from `main`, which is what goes to production | Branch name with the task ID |
+| 2 | **Write the function and its unit test** (Arrange-Act-Assert, with a positive, a negative and an edge-case scenario taken from the task description, and external dependencies replaced by test doubles) | During the task, in the same commit as the function | Developer (author) | `backend/tests`, `frontend/src/test` | The author knows the rule best right after writing it. The test is the executable description of what the function must do, and it travels with the code to the client's team | Test file in the commit |
+| 3 | **Validate the new test:** it passes with the correct code and fails when that code is broken on purpose | Right after writing the test | Developer (author) | Local machine | A test that never fails proves nothing | Local result |
+| 4 | **Run the regression suite and the lint locally:** `uv run task test` (and `./mvnw test` when the frontend changes), `uv run ruff check src tests`, `uv run ruff format --check src tests`. Update any fake that imitates a function whose signature changed | Before **every** push | Developer (author) | Local machine, inside `backend/` and `frontend/` | Finds the break in seconds, before another person or the CI spends time on it. The CI does not run on pushes to sprint branches (see the limitations below), so this step is the only check before a Pull Request exists | Local result |
+| 5 | **Commit** with the task ID (`SCRUM-n :test_tube: test: ...`) and **open a Pull Request** to `main` that names the task and the requirement, describes the change and says how it was tested | When steps 2 to 4 pass | Developer (author) | Git and GitHub | Traceability: from the requirement to the task, the commit and the test | Commit and Pull Request |
+| 6 | **CI** runs two jobs in parallel. `test` (backend): lint → formatting → unit tests → `alembic upgrade head` → `alembic check` → backup restore validation → integration tests against a PostgreSQL service container. `test-frontend`: `./mvnw -B verify` | Automatically, when the Pull Request is opened and on each new push to it | CI (GitHub Actions) | Clean environment, `.github/workflows/deploy.yml` | A clean environment finds what only worked on the author's machine. The steps run from the cheapest to the most expensive, so a failure appears as early as possible | Pull Request checks |
+| 7 | **Review** with the checklist in [Code Governance](../governance/code-governance.md#review-checklist): does what the task description says, success and failure cases are tested, code stays in its layer, SQL inputs are bound, no confidential data, safe migration, safe for production | After the CI is green | Reviewer: the Product Owner | Pull Request | The CI only catches what is automated. A person checks the rest, including whether the tests make sense. A Pull Request without tests for changed behavior is not approved | Approval in the Pull Request |
+| 8 | **Merge and deploy:** the merge runs the CI again on `main` and, if both test jobs pass, deploys backend and frontend | After approval and green CI | Developer (author) merges; deploy by CI | GitHub Actions and the VMs | There is no manual step after the merge, so the gate before it must be strict | Run on `main` |
+| 9 | **Approval:** the Product Owner approves the functionality and, for an indicator, confirms it against the client's reference number | After the merge, before the item is closed | Product Owner | Jira and the running application | The Definition of Done requires the approval of the Product Owner | Jira status |
+| 10 | **Update the documentation:** new test cases and coverage in this document, and the traceability matrix, in the same Pull Request as the change | In the Pull Request of the task (step 5). The execution report is updated whenever the suite is run for a check | Developers: each one for the test cases of the task; all together for coverage and the execution report | `docs/testing/test-cases.md`, `docs/requirements/traceability.md` | The client's team and its AI tools read the documentation, so it must match the code | Updated files |
+
+## **When each check runs**
+
+| Check | On the developer's machine (step 4) | On a Pull Request to `main` (step 6) | On a push to `main` (step 8) |
+|---|---|---|---|
+| Lint and formatting | Yes | Yes | Yes |
+| Backend unit tests | Yes | Yes | Yes |
+| Migrations (`alembic upgrade head`) | When there is a database | Yes | Yes |
+| Backend integration tests | When there is a local database | Yes | Yes |
+| Frontend build and tests | When the frontend changes | Yes | Yes |
+| Type check (`mypy src`) | Manual | No | No |
+| Coverage | Manual | No | No |
+| Deploy | No | No | Only if all tests pass |
+
+## **When something fails**
+
+| Where it fails | What happens | Who acts | What they do |
+|---|---|---|---|
+| Local checks (steps 2 to 4) | The developer does not push | Developer (author) | Fixes the code or the test and runs the checks again |
+| CI on the Pull Request (step 6) | The Pull Request cannot be merged and no deploy starts | Developer (author) | Reads the failing step in the run, fixes it and pushes again. The CI runs again on the same Pull Request |
+| Review (step 7) | The Pull Request is not approved | Product Owner (reviewer) and the author | The Product Owner lists what is missing, the author fixes it |
+| CI on `main` (step 8) | The deploy jobs do not run | Developer (author) of the merged change | Fixes it in a new Pull Request. The failed run is kept as evidence in the Execution Report |
+| A bug is found after the deploy | A defect, not a test failure | Developer who fixes it | First writes a test that reproduces the bug and fails, then fixes the code. The test joins the regression suite |
+
+## **Why the flow is like this**
+
+- **The client's team inherits the code.** The tests are delivered with the code and describe what each function must do, so the next team can change it safely.
+- **A merge deploys to production.** The checks must happen before the merge, because nothing checks afterwards.
+- **The test is written with the function.** The author knows the rule best at that moment, and a test written later is forgotten or never written. In Sprint 2 and Sprint 3 the regressions were caused by changes whose tests or fakes were not updated together with the code.
+- **The task description starts the flow.** It tells the developer what to build and what to test, and it is what the reviewer and the Product Owner compare the result with.
+- **Local first, CI second, review third.** Each stage is slower and more expensive than the one before it, so errors should be found at the earliest and cheapest stage.
+
+## **Known limitations**
+
+| Limitation | Consequence | How the process covers it |
+|---|---|---|
+| The CI does not run on pushes to sprint branches, only on Pull Requests to `main` and on pushes to `main` | A break can stay unnoticed until the Pull Request (it happened on 2026-11-05, with 11 failing tests) | Step 4: the suite runs locally before every push |
+| Branch protection (required checks and approval) is **recommended** in [Code Governance](../governance/code-governance.md#pull-requests), not enforced by a file in the repository | Someone with permission could merge without a review | The client's team must enable it in GitHub at handover |
+| Type check and coverage are manual | They can be forgotten | The developers measure coverage at the end of each sprint and record it in the Coverage Summary |
+| Roles after handover are "to be defined by the client" | The steps have no named person for the client's team | The client assigns the roles above to its people at handover |
 
 <br>
 
@@ -309,6 +394,24 @@ Python test suite located in <code>backend/tests</code>, executed with pytest. T
 |---|---|---|---|---|
 | TC-STO-001 | `test_save_raw_response_writes_a_partitioned_gzip_file` | Save a response page | File written at `tjsp/ingestion_date=.../run_id=.../page-000001.json.gz` with the same content | 1 |
 | TC-STO-002 | `test_save_raw_response_removes_partial_file_when_serialization_fails` | Payload that cannot be serialized | Error raised and no partial file left behind | 1 |
+
+</details>
+
+<details>
+  <summary><b>Structured Decision Analysis</b> (backend and frontend)</summary>
+
+**Files:** `tests/infra/database/model/silver/test_analise_decisao.py`, `tests/ingestion/test_analise_decisao.py`, `AnaliseDecisaoServiceTest.java`, `AnaliseDecisaoControllerTest.java`
+
+| ID | Test | Scenario | Expected Result |
+|---|---|---|---|
+| TC-ANA-001 | `test_decision_analysis_mapping` | ORM mapping of `silver.analise_decisao` | Columns, JSONB types, nullability and unique `numero_processo` |
+| TC-ANA-002 | `test_decision_analysis_accepts_only_known_results` | Result constraint | Only `procedente`, `improcedente` and `parcial` |
+| TC-ANA-003 | `test_validate_*` | Valid entry, empty foundations, missing required field, unknown result, non-list theses | Row built, or `ValueError` naming the problem |
+| TC-ANA-004 | `test_load_upserts_every_entry_and_commits` | JSON with two analyses | Two upserts and one commit |
+| TC-ANA-005 | `test_load_validates_before_touching_the_database` | JSON with an invalid result | `ValueError`, nothing written |
+| TC-ANA-006 | `test_bundled_seed_file_is_valid` | Shipped `analises.json` | Every entry passes validation |
+| TC-ANA-007 | `AnaliseDecisaoServiceTest` | Analysis found, grouped foundations, empty category, unformatted number, not found, blank number | Built record, 20-digit number formatted before the query, empty result without querying |
+| TC-ANA-008 | `AnaliseDecisaoControllerTest` | No number, registered process, process without analysis | Form only; theses, understanding, result and grounds shown; "not registered" notice |
 
 </details>
 
@@ -580,9 +683,6 @@ Since SCRUM-137 the automated tests are part of the GitHub Actions pipeline (<co
 | `test` | Formatting | `uv run ruff format --check src tests` | Pull Request and push to `main` |
 | `test` | Unit tests | `uv run pytest -m "not integration"` | Pull Request and push to `main` |
 | `test` | Migrations | `uv run alembic upgrade head` | Pull Request and push to `main` |
-| `test` | Alembic metadata | `uv run alembic check` | Pull Request and push to `main` |
-| `test` | Migration backup | `./infra/migrate_with_backup.sh --verify-only` | Pull Request and push to `main` |
-| `test` | Legacy migration recovery | `test_legacy_bronze_repair_integration.py` | Pull Request and push to `main` |
 | `test` | Integration tests | `uv run pytest -m integration` | Pull Request and push to `main` |
 | `test-frontend` | Build and frontend tests | `./mvnw -B verify` | Pull Request and push to `main` (in parallel with `test`) |
 

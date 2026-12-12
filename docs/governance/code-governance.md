@@ -61,6 +61,21 @@ Every pull request must:
 - require the `Testes Backend (CI)` and `Testes Frontend (CI)` checks;
 - block force pushes and branch deletion.
 
+## Who tests and when
+
+The full process (steps, roles, places and reasons) is in the [Test Flow](../testing/test-cases.md#arrows_counterclockwise-test-flow). In short:
+
+| What | Who | When |
+|---|---|---|
+| Describe the task: context, expected behavior, what is out of scope, Definition of Ready | Product Owner with the team | Before the developer starts the task |
+| Write the function and its unit test, run the suite and the lint locally | Developer (author) | During the task, in the same commit, before every push |
+| Run the CI checks | CI (GitHub Actions) | On every Pull Request to `main` and on every push to `main` |
+| Check that the change does what the task description says and that success and failure cases are tested | Product Owner (reviewer) | During the Pull Request review |
+| Approve the functionality | Product Owner | After the merge, before the item is closed |
+| Keep the test documentation, coverage and execution report up to date | The developers: each one for the test cases of their task, all together for coverage and the execution report | In the Pull Request of the task, and at the end of each sprint |
+
+The tests are written by the **developers**, not by the Product Owner: the Product Owner defines what the software must do (the task description), and the developer decides the scenarios and writes the tests. The **task description** is the input of the test process: the test scenarios come from it. The reviewer and the Product Owner compare the result with it at review and at approval.
+
 ## Review checklist
 
 - Does the change meet the acceptance criteria?
